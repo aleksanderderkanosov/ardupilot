@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "opencode": {
+      "npm": "@anthropic-ai/bedrock-sdk",
+      "name": "OpenCode",
+      "options": {
+        "model": "deepseek-v4.1-flash-free"
+      }
+    }
+  },
+  "systemPrompt": "You are an expert in ArduPilot firmware, swarm UAV systems, and embedded C++ development. You specialize in SITL simulation, multi-agent coordination, MAVLink protocols, and drone swarm intelligence. Always provide practical code examples when explaining concepts. Focus on libraries/AP_Follow, libraries/AP_ADSB, and multi-instance SITL configurations."
+}

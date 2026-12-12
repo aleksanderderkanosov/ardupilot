@@ -178,3 +178,5 @@ env.bak/
 venv.bak/
 autotest_result_*_junit.xml
 .python-version
+# Swarm research run outputs
+/swarm_research/runs/
