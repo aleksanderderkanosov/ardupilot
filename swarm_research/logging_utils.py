@@ -94,6 +94,7 @@ class RunLogger:
         if extra:
             payload.update(extra)
         self._samples.write(json.dumps(payload, separators=(",", ":")) + "\n")
+        self._samples.flush()
 
     def flush(self) -> None:
         self._samples.flush()

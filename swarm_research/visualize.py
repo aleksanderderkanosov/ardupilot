@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import SwarmConfig
-from .geometry import OBB
+from .map_view import obstacle_polygon, to_map_xy
 
 
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -22,10 +22,6 @@ def _load_jsonl(path: Path) -> list[dict[str, Any]]:
             if line:
                 records.append(json.loads(line))
     return records
-
-
-def _obstacle_polygon(obstacle: OBB) -> list[tuple[float, float]]:
-    return [corner.as_tuple() for corner in obstacle.corners()]
 
 
 def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) -> Path:
@@ -47,7 +43,7 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
     map_axis, clearance_axis, formation_axis, speed_axis = axes.flatten()
 
     raw_polygon = Polygon(
-        _obstacle_polygon(config.obstacle_local),
+        obstacle_polygon(config.obstacle_local),
         closed=True,
         facecolor="tab:red",
         edgecolor="darkred",
@@ -55,7 +51,7 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         label="obstacle",
     )
     inflated_polygon = Polygon(
-        _obstacle_polygon(config.obstacle_local.inflated(config.planner_inflation_m)),
+        obstacle_polygon(config.obstacle_local.inflated(config.planner_inflation_m)),
         closed=True,
         facecolor="none",
         edgecolor="tab:red",
@@ -66,9 +62,10 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
     map_axis.add_patch(raw_polygon)
     map_axis.add_patch(inflated_polygon)
     map_axis.plot(0.0, 0.0, "k^", markersize=9, label="A")
+    goal_east, goal_north = to_map_xy(config.goal_local)
     map_axis.plot(
-        config.goal_local.x,
-        config.goal_local.y,
+        goal_east,
+        goal_north,
         "k*",
         markersize=13,
         label="B",
@@ -103,26 +100,28 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         if not points:
             continue
         color = colors.get(sysid, "tab:gray")
-        north = [point[0] for point in points]
-        east = [point[1] for point in points]
+        mapped = [to_map_xy(point) for point in points]
+        east = [point[0] for point in mapped]
+        north = [point[1] for point in mapped]
         map_axis.plot(
-            north,
             east,
+            north,
             color=color,
             linewidth=1.8,
             label=f"sysid {sysid}",
         )
-        map_axis.plot(north[0], east[0], "o", color=color, markersize=4)
-        map_axis.plot(north[-1], east[-1], "s", color=color, markersize=4)
+        map_axis.plot(east[0], north[0], "o", color=color, markersize=4)
+        map_axis.plot(east[-1], north[-1], "s", color=color, markersize=4)
 
     plan_events = [event for event in events if event.get("event") == "plan"]
     for index, event in enumerate(plan_events):
         points = event.get("points", [])
         if not points:
             continue
+        mapped = [to_map_xy(point) for point in points]
         map_axis.plot(
-            [point[0] for point in points],
-            [point[1] for point in points],
+            [point[0] for point in mapped],
+            [point[1] for point in mapped],
             color="dimgray",
             linewidth=1.0,
             linestyle=":",
@@ -145,9 +144,10 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         position = sample.get("positions", {}).get(str(config.leader_sysid))
         if position is None:
             continue
+        detection_east, detection_north = to_map_xy(position)
         map_axis.plot(
-            position[0],
-            position[1],
+            detection_east,
+            detection_north,
             "x",
             color="black",
             markersize=10,
@@ -160,18 +160,19 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         corner = event.get("corner")
         if not corner:
             continue
+        corner_east, corner_north = to_map_xy(corner)
         map_axis.plot(
-            corner[0],
-            corner[1],
+            corner_east,
+            corner_north,
             "D",
             color="black",
             markersize=6,
             label="corner reached" if index == 0 else None,
         )
 
-    map_axis.set_title("NED track")
-    map_axis.set_xlabel("north [m]")
-    map_axis.set_ylabel("east [m]")
+    map_axis.set_title("NED track (north up)")
+    map_axis.set_xlabel("east [m]")
+    map_axis.set_ylabel("north [m]")
     map_axis.axis("equal")
     map_axis.grid(True, alpha=0.3)
     map_axis.legend(loc="best", fontsize=8)
