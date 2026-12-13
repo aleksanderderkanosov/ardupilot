@@ -21,20 +21,20 @@
     "followers": [
       {
         "sysid": 2,
-        "offset_ned": [-15.0, -15.0]
+        "offset_ned": [10.0, -15.0]
       },
       {
         "sysid": 3,
-        "offset_ned": [-15.0, 15.0]
+        "offset_ned": [-10.0, -15.0]
       }
     ]
   },
   "mission": {
-    "takeoff_altitude_m": 20.0,
+    "takeoff_altitude_m": 10.0,
     "obstacle": {
-      "length_m": 20.0,
-      "width_m": 20.0,
-      "yaw_deg": 30.0,
+      "length_m": 230.0,
+      "width_m": 180.0,
+      "yaw_deg": -3.0,
       "bottom_m": 0.0,
       "top_m": 30.0
     },
@@ -44,7 +44,7 @@
     "e_track_m": 3.0,
     "path_margin_m": 0.1,
     "use_envelope": true,
-    "cruise_speed_mps": 5.0,
+    "cruise_speed_mps": 10.0,
     "wp_accel_mps2": 2.5,
     "wp_radius_m": 1.5,
     "corner_reach_radius_m": 4.0,
