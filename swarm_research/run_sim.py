@@ -487,7 +487,7 @@ class DryRunSimulator:
 
 
 def _parse_args() -> argparse.Namespace:
-    default_config = Path(__file__).resolve().parent / "configs" / "cmac_v_obstacle.json"
+    default_config = Path(__file__).resolve().parent / "configs" / "home_with_obstacle.json"
     default_runs = Path(__file__).resolve().parent / "runs"
     parser = argparse.ArgumentParser(description="Run the swarm obstacle-avoidance experiment")
     parser.add_argument("--config", default=str(default_config), help="scenario JSON")

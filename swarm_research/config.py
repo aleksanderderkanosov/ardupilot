@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .formation import FollowerOffset, Formation
+from .geodesy import lat_lon_to_ned
 from .geometry import OBB, Vec2
 
 
@@ -82,6 +83,16 @@ def _as_dict(value: Any, name: str) -> dict[str, Any]:
     return value
 
 
+def _as_lat_lon(raw: dict[str, Any], name: str) -> tuple[float, float]:
+    lat_deg = _as_float(raw.get("lat_deg"), f"{name}.lat_deg")
+    lon_deg = _as_float(raw.get("lon_deg"), f"{name}.lon_deg")
+    if not -90.0 <= lat_deg <= 90.0:
+        raise ConfigError(f"{name}.lat_deg must be between -90 and 90")
+    if not -180.0 <= lon_deg <= 180.0:
+        raise ConfigError(f"{name}.lon_deg must be between -180 and 180")
+    return lat_deg, lon_deg
+
+
 @dataclass(frozen=True)
 class VehicleConfig:
     leader_sysid: int
@@ -132,6 +143,36 @@ class MissionConfig:
 
 
 @dataclass(frozen=True)
+class SiteConfig:
+    start_lat_deg: float
+    start_lon_deg: float
+    start_alt_msl_m: float
+    start_heading_deg: float
+    goal_lat_deg: float
+    goal_lon_deg: float
+    obstacle_lat_deg: float
+    obstacle_lon_deg: float
+
+    @property
+    def goal_offset_ned(self) -> Vec2:
+        return lat_lon_to_ned(
+            self.start_lat_deg,
+            self.start_lon_deg,
+            self.goal_lat_deg,
+            self.goal_lon_deg,
+        )
+
+    @property
+    def obstacle_offset_ned(self) -> Vec2:
+        return lat_lon_to_ned(
+            self.start_lat_deg,
+            self.start_lon_deg,
+            self.obstacle_lat_deg,
+            self.obstacle_lon_deg,
+        )
+
+
+@dataclass(frozen=True)
 class ControllerConfig:
     control_rate_hz: float
     telemetry_rate_hz: float
@@ -171,6 +212,7 @@ class SwarmConfig:
     controller: ControllerConfig
     mavlink: MavlinkConfig
     simulation: SimulationConfig
+    site: SiteConfig | None = None
 
     @property
     def leader_sysid(self) -> int:
@@ -234,12 +276,56 @@ def _parse_vehicles(raw: dict[str, Any]) -> VehicleConfig:
     return VehicleConfig(leader_sysid=leader_sysid, followers=tuple(followers))
 
 
-def _parse_mission(raw: dict[str, Any]) -> MissionConfig:
-    obstacle_raw = _as_dict(raw.get("obstacle"), "mission.obstacle")
-    center = _as_vec2(
-        obstacle_raw.get("center_offset_ned", [0.0, 0.0]),
-        "mission.obstacle.center_offset_ned",
+def _parse_site(raw: dict[str, Any]) -> SiteConfig:
+    start = _as_dict(raw.get("start"), "site.start")
+    goal = _as_dict(raw.get("goal"), "site.goal")
+    obstacle = _as_dict(raw.get("obstacle"), "site.obstacle")
+    start_lat_deg, start_lon_deg = _as_lat_lon(start, "site.start")
+    goal_lat_deg, goal_lon_deg = _as_lat_lon(goal, "site.goal")
+    obstacle_lat_deg, obstacle_lon_deg = _as_lat_lon(obstacle, "site.obstacle")
+    return SiteConfig(
+        start_lat_deg=start_lat_deg,
+        start_lon_deg=start_lon_deg,
+        start_alt_msl_m=_as_float(
+            start.get("alt_msl_m", 0.0),
+            "site.start.alt_msl_m",
+        ),
+        start_heading_deg=_as_float(
+            start.get("heading_deg", 0.0),
+            "site.start.heading_deg",
+        ),
+        goal_lat_deg=goal_lat_deg,
+        goal_lon_deg=goal_lon_deg,
+        obstacle_lat_deg=obstacle_lat_deg,
+        obstacle_lon_deg=obstacle_lon_deg,
     )
+
+
+def _parse_mission(
+    raw: dict[str, Any],
+    site: SiteConfig | None = None,
+) -> MissionConfig:
+    obstacle_raw = _as_dict(raw.get("obstacle"), "mission.obstacle")
+    if site is None:
+        center = _as_vec2(
+            obstacle_raw.get("center_offset_ned", [0.0, 0.0]),
+            "mission.obstacle.center_offset_ned",
+        )
+    else:
+        if "center_offset_ned" in obstacle_raw:
+            raise ConfigError(
+                "mission.obstacle.center_offset_ned cannot be combined with site"
+            )
+        center = site.obstacle_offset_ned
+    if site is None:
+        goal_offset_ned = _as_vec2(
+            raw.get("goal_offset_ned"),
+            "mission.goal_offset_ned",
+        )
+    else:
+        if "goal_offset_ned" in raw:
+            raise ConfigError("mission.goal_offset_ned cannot be combined with site")
+        goal_offset_ned = site.goal_offset_ned
     obstacle = OBB(
         center=center,
         length=_as_positive(obstacle_raw.get("length_m"), "mission.obstacle.length_m"),
@@ -253,10 +339,7 @@ def _parse_mission(raw: dict[str, Any]) -> MissionConfig:
             raw.get("takeoff_altitude_m", 20.0),
             "mission.takeoff_altitude_m",
         ),
-        goal_offset_ned=_as_vec2(
-            raw.get("goal_offset_ned"),
-            "mission.goal_offset_ned",
-        ),
+        goal_offset_ned=goal_offset_ned,
         obstacle=obstacle,
         detect_distance_m=_as_positive(
             raw.get("detect_distance_m", 100.0),
@@ -394,8 +477,10 @@ def _parse_simulation(raw: dict[str, Any]) -> SimulationConfig:
 def config_from_dict(raw: dict[str, Any]) -> SwarmConfig:
     if not isinstance(raw, dict):
         raise ConfigError("configuration root must be an object")
+    site_raw = raw.get("site")
+    site = None if site_raw is None else _parse_site(_as_dict(site_raw, "site"))
     vehicles = _parse_vehicles(_as_dict(raw.get("vehicles"), "vehicles"))
-    mission = _parse_mission(_as_dict(raw.get("mission"), "mission"))
+    mission = _parse_mission(_as_dict(raw.get("mission"), "mission"), site)
     controller = _parse_controller(_as_dict(raw.get("controller"), "controller"))
     mavlink = _parse_mavlink(_as_dict(raw.get("mavlink"), "mavlink"))
     simulation = _parse_simulation(_as_dict(raw.get("simulation"), "simulation"))
@@ -406,6 +491,7 @@ def config_from_dict(raw: dict[str, Any]) -> SwarmConfig:
         controller=controller,
         mavlink=mavlink,
         simulation=simulation,
+        site=site,
     )
 
 

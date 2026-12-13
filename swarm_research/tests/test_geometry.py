@@ -28,6 +28,13 @@ def test_obb_corners_and_contains():
     assert not obstacle.contains_point(Vec2(5.1, 0.0))
 
 
+def test_obb_strict_contains_excludes_boundary():
+    obstacle = OBB(center=Vec2(0.0, 0.0), length=10.0, width=4.0)
+    assert obstacle.contains_point_strict(Vec2(0.0, 0.0))
+    assert not obstacle.contains_point_strict(Vec2(5.0, 0.0))
+    assert not obstacle.contains_point_strict(Vec2(5.0, 2.0))
+
+
 def test_obb_distance_to_point_and_segment():
     obstacle = OBB(center=Vec2(0.0, 0.0), length=10.0, width=4.0)
     assert obstacle.distance_to_point(Vec2(0.0, 0.0)) == 0.0

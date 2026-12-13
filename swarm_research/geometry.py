@@ -166,7 +166,7 @@ class OBB:
         local = self.global_to_local(point)
         return abs(local.x) <= self.length * 0.5 + margin and abs(local.y) <= self.width * 0.5 + margin
 
-    def contains_point_strict(self, point: Vec2, margin: float = 0.0) -> bool:
+    def contains_point_strict(self, point: Vec2, margin: float = INTERIOR_EPS) -> bool:
         local = self.global_to_local(point)
         return abs(local.x) < self.length * 0.5 - margin and abs(local.y) < self.width * 0.5 - margin
 

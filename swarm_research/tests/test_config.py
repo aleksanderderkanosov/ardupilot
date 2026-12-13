@@ -9,6 +9,9 @@ from swarm_research.geometry import Vec2
 
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "cmac_v_obstacle.json"
+HOME_CONFIG_PATH = (
+    Path(__file__).resolve().parents[1] / "configs" / "home_with_obstacle.json"
+)
 
 
 def test_load_scenario_config():
@@ -23,6 +26,54 @@ def test_load_scenario_config():
     assert config.formation.offset_for(3) == Vec2(-15.0, 15.0)
     assert config.envelope_margin_m == pytest.approx(math.sqrt(450.0) + 8.0)
     assert config.planner_inflation_m == pytest.approx(math.sqrt(450.0) + 8.1)
+
+
+def test_home_with_obstacle_derives_offsets_from_site():
+    config = load_config(HOME_CONFIG_PATH)
+    assert config.name == "home_with_obstacle"
+    assert config.site is not None
+    assert config.site.start_lat_deg == pytest.approx(51.61641429850802)
+    assert config.site.start_lon_deg == pytest.approx(39.165123653486404)
+    assert config.site.start_alt_msl_m == 0.0
+    assert config.site.start_heading_deg == 0.0
+    assert config.goal_local.x == pytest.approx(-147.89216177511466, abs=1e-6)
+    assert config.goal_local.y == pytest.approx(702.0424776528452, abs=1e-6)
+    assert config.obstacle_local.center.x == pytest.approx(-89.60473351245997, abs=1e-6)
+    assert config.obstacle_local.center.y == pytest.approx(417.5717339197729, abs=1e-6)
+    assert config.obstacle_local.yaw_deg == pytest.approx(30.0)
+    assert config.mission.detect_distance_m == 100.0
+    assert config.mission.mission_timeout_s == 300.0
+
+
+def test_config_rejects_site_combined_with_relative_offsets():
+    site = {
+        "start": {"lat_deg": 0.0, "lon_deg": 0.0},
+        "goal": {"lat_deg": 0.0, "lon_deg": 0.001},
+        "obstacle": {"lat_deg": 0.0, "lon_deg": 0.0005},
+    }
+    with pytest.raises(ConfigError, match="goal_offset_ned"):
+        config_from_dict(
+            {
+                "site": site,
+                "mission": {
+                    "goal_offset_ned": [10.0, 0.0],
+                    "obstacle": {"length_m": 2.0, "width_m": 2.0},
+                },
+            }
+        )
+    with pytest.raises(ConfigError, match="center_offset_ned"):
+        config_from_dict(
+            {
+                "site": site,
+                "mission": {
+                    "obstacle": {
+                        "center_offset_ned": [1.0, 2.0],
+                        "length_m": 2.0,
+                        "width_m": 2.0,
+                    },
+                },
+            }
+        )
 
 
 def test_config_allows_direct_construction_with_defaults():

@@ -12,9 +12,9 @@ from typing import Callable
 from pymavlink import mavutil
 
 from .config import MavlinkConfig
+from .geodesy import EARTH_RADIUS_M, lat_lon_to_ned
 from .geometry import Vec2
 
-EARTH_RADIUS_M = 6371000.0
 MODE_NAME_TO_NUMBER = {name: number for number, name in mavutil.mode_mapping_acm.items()}
 
 
@@ -25,13 +25,12 @@ class LocalFrame:
     origin_alt_m: float
 
     def to_local(self, lat_deg: float, lon_deg: float) -> Vec2:
-        north = math.radians(lat_deg - self.origin_lat_deg) * EARTH_RADIUS_M
-        east = (
-            math.radians(lon_deg - self.origin_lon_deg)
-            * EARTH_RADIUS_M
-            * math.cos(math.radians(self.origin_lat_deg))
+        return lat_lon_to_ned(
+            self.origin_lat_deg,
+            self.origin_lon_deg,
+            lat_deg,
+            lon_deg,
         )
-        return Vec2(north, east)
 
     def to_global(self, local: Vec2) -> tuple[float, float]:
         lat_deg = self.origin_lat_deg + math.degrees(local.x / EARTH_RADIUS_M)
