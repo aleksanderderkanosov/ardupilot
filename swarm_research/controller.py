@@ -57,6 +57,7 @@ class SwarmController:
         self.warned_sysids: set[int] = set()
         self.warnings: list[dict[str, Any]] = []
         self.abort_reason: str | None = None
+        self.unhandled_exception = False
         self.formation_ok_since: float | None = None
         self.last_log_t = -math.inf
 
@@ -439,6 +440,7 @@ class SwarmController:
             "GUID_OPTIONS": 0.0,
             "OA_TYPE": 0.0,
             "FENCE_ENABLE": 0.0,
+            "FS_GCS_ENABLE": 0.0,
         }
         for sysid in self.config.all_sysids:
             for name, value in common.items():
@@ -530,16 +532,46 @@ class SwarmController:
         self._update_tracking()
         self._set_state(MissionState.WAIT_FORMATION)
 
-    def _safe_loiter(self) -> None:
+    def _terminal_action(self) -> str:
+        if self.state == MissionState.DONE and self.abort_reason is None:
+            return "hold"
+        if self.unhandled_exception:
+            return "land"
+        return "loiter"
+
+    def _vehicle_modes(self) -> dict[int, str | None]:
+        modes: dict[int, str | None] = {}
+        for sysid in self.config.all_sysids:
+            vehicle = self.link.vehicles.get(sysid)
+            modes[sysid] = vehicle.mode_name if vehicle is not None else None
+        return modes
+
+    def _hold_formation(self) -> None:
         if self.link.conn is None:
             return
+        self._send_hold()
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline:
+            self.link.pump(heartbeat_hz=self.config.controller.heartbeat_hz, timeout_s=0.05)
+        self._update_tracking()
+        self.logger.event(
+            "formation_hold",
+            self.t,
+            self.state.value,
+            modes={str(sysid): mode for sysid, mode in self._vehicle_modes().items()},
+        )
+
+    def _safe_mode(self, mode_name: str) -> None:
+        if self.link.conn is None:
+            return
+        event_name = mode_name.lower()
         for sysid in self.config.all_sysids:
             try:
-                self.link.set_mode(sysid, "LOITER", timeout_s=5.0)
-                self.logger.event("loiter", self.t, self.state.value, sysid=sysid)
+                self.link.set_mode(sysid, mode_name, timeout_s=5.0)
+                self.logger.event(event_name, self.t, self.state.value, sysid=sysid)
             except Exception as exc:
                 self.logger.event(
-                    "loiter_failed",
+                    f"{event_name}_failed",
                     self.t,
                     self.state.value,
                     sysid=sysid,
@@ -549,6 +581,12 @@ class SwarmController:
         while time.monotonic() < deadline:
             self.link.pump(heartbeat_hz=self.config.controller.heartbeat_hz, timeout_s=0.05)
         self._update_tracking()
+
+    def _safe_loiter(self) -> None:
+        self._safe_mode("LOITER")
+
+    def _safe_land(self) -> None:
+        self._safe_mode("LAND")
 
     def run(self) -> dict[str, Any]:
         self.logger.event(
@@ -588,6 +626,7 @@ class SwarmController:
         except Exception as exc:
             self._log_status_texts()
             self.abort_reason = f"{type(exc).__name__}: {exc}"
+            self.unhandled_exception = True
             self.logger.event(
                 "controller_exception",
                 self.t,
@@ -597,10 +636,27 @@ class SwarmController:
             )
             self._set_state(MissionState.ABORT)
         finally:
-            self._safe_loiter()
+            terminal_action = self._terminal_action()
+            try:
+                if terminal_action == "hold":
+                    self._hold_formation()
+                elif terminal_action == "land":
+                    self._safe_land()
+                else:
+                    self._safe_loiter()
+            except Exception as exc:
+                self.logger.event(
+                    "terminal_action_failed",
+                    self.t,
+                    self.state.value,
+                    action=terminal_action,
+                    error=str(exc),
+                    exception_type=type(exc).__name__,
+                )
             self._update_tracking()
             self._log_sample()
             final_positions = self._position_samples()
+            final_modes = self._vehicle_modes()
             summary = {
                 "mode": "live",
                 "config_name": self.config.name,
@@ -625,6 +681,10 @@ class SwarmController:
                     for sysid, clearance in self.min_clearance_by_sysid.items()
                 },
                 "warnings": self.warnings,
+                "terminal_action": terminal_action,
+                "final_modes": {
+                    str(sysid): mode for sysid, mode in final_modes.items()
+                },
                 "final_positions": {
                     str(sysid): [round(value, 6) for value in position]
                     for sysid, position in final_positions.items()
