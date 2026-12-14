@@ -228,8 +228,12 @@ class LiveViewer:
     def _setup_figure(self) -> None:
         from matplotlib.patches import Polygon
 
-        self.figure, axes = self.plt.subplots(2, 2, figsize=(14, 10))
-        self.map_axis, self.clearance_axis, self.formation_axis, self.speed_axis = axes.flatten()
+        self.figure = self.plt.figure(figsize=(16, 9))
+        grid = self.figure.add_gridspec(3, 2, width_ratios=[2.2, 1.0])
+        self.map_axis = self.figure.add_subplot(grid[:, 0])
+        self.clearance_axis = self.figure.add_subplot(grid[0, 1])
+        self.formation_axis = self.figure.add_subplot(grid[1, 1])
+        self.speed_axis = self.figure.add_subplot(grid[2, 1])
         obstacle = self.config.obstacle_local
         self.map_axis.add_patch(
             Polygon(

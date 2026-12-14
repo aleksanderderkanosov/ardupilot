@@ -48,8 +48,12 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         summary.get("selected_inflation_m", config.planner_inflation_m)
     )
 
-    figure, axes = plt.subplots(2, 2, figsize=(14, 10))
-    map_axis, clearance_axis, formation_axis, speed_axis = axes.flatten()
+    figure = plt.figure(figsize=(16, 9))
+    grid = figure.add_gridspec(3, 2, width_ratios=[2.2, 1.0])
+    map_axis = figure.add_subplot(grid[:, 0])
+    clearance_axis = figure.add_subplot(grid[0, 1])
+    formation_axis = figure.add_subplot(grid[1, 1])
+    speed_axis = figure.add_subplot(grid[2, 1])
 
     raw_polygon = Polygon(
         obstacle_polygon(config.obstacle_local),
