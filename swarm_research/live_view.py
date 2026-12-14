@@ -362,6 +362,21 @@ class LiveViewer:
             linewidth=1.0,
             label="r_abort",
         )
+        self.clearance_axis.axhline(
+            self.config.planner_inflation_m,
+            color="tab:purple",
+            linestyle="--",
+            linewidth=1.0,
+            label="inflated",
+        )
+        focus_max = max(
+            self.config.planner_inflation_m,
+            self.config.mission.r_safe_m,
+            self.config.mission.r_warn_m,
+            self.config.mission.r_abort_m,
+        )
+        self._clearance_ylim = (0.0, focus_max * 1.15)
+        self.clearance_axis.set_ylim(*self._clearance_ylim)
         self.clearance_axis.set_title("Distance to obstacle surface")
         self.clearance_axis.set_xlabel("time [s]")
         self.clearance_axis.set_ylabel("clearance [m]")
@@ -513,14 +528,8 @@ class LiveViewer:
                 self.speed_axis,
             ):
                 axis.set_xlim(max(0.0, x_min - 2.0), x_max + 5.0)
-        clearance_values = [
-            value
-            for _, values in self._clearances.values()
-            for value in values
-            if math.isfinite(value)
-        ]
-        if clearance_values:
-            self.clearance_axis.set_ylim(0.0, max(12.0, max(clearance_values) * 1.05))
+        if hasattr(self, "_clearance_ylim"):
+            self.clearance_axis.set_ylim(*self._clearance_ylim)
         formation_values = [
             value
             for _, values in self._formation_errors.values()

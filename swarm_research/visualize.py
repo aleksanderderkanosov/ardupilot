@@ -205,6 +205,20 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         linewidth=1.0,
         label="r_abort",
     )
+    clearance_axis.axhline(
+        config.planner_inflation_m,
+        color="tab:purple",
+        linestyle="--",
+        linewidth=1.0,
+        label="inflated",
+    )
+    focus_max = max(
+        config.planner_inflation_m,
+        config.mission.r_safe_m,
+        config.mission.r_warn_m,
+        config.mission.r_abort_m,
+    )
+    clearance_axis.set_ylim(0.0, focus_max * 1.15)
     clearance_axis.set_title("Distance to obstacle surface")
     clearance_axis.set_xlabel("time [s]")
     clearance_axis.set_ylabel("clearance [m]")
