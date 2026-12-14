@@ -44,6 +44,7 @@ class FormationPlan:
     min_formation_clearance_m: float
     worst_sysid: int | None
     worst_point: Vec2 | None
+    alternatives: tuple[dict[str, object], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -155,12 +156,45 @@ def plan_with_formation(
         )
         last_check = check
         if check.ok:
+            alternatives: list[dict[str, object]] = []
+            if len(obstacles) == 1:
+                for candidate in planner.edge_plans(start, goal, obstacles):
+                    candidate_check = check_formation_path(
+                        candidate.points,
+                        obstacles,
+                        formation,
+                        r_safe_m,
+                        sample_step_m=sample_step_m,
+                    )
+                    alternatives.append(
+                        {
+                            "length_m": candidate.length_m,
+                            "points": [point.as_tuple() for point in candidate.points],
+                            "corners": [point.as_tuple() for point in candidate.corners],
+                            "min_formation_clearance_m": candidate_check.min_clearance_m,
+                            "feasible_for_formation": candidate_check.ok,
+                            "selected": candidate.points == plan.points,
+                        }
+                    )
+                if alternatives and not any(item["selected"] for item in alternatives):
+                    alternatives.insert(
+                        0,
+                        {
+                            "length_m": plan.length_m,
+                            "points": [point.as_tuple() for point in plan.points],
+                            "corners": [point.as_tuple() for point in plan.corners],
+                            "min_formation_clearance_m": check.min_clearance_m,
+                            "feasible_for_formation": check.ok,
+                            "selected": True,
+                        },
+                    )
             return FormationPlan(
                 plan=plan,
                 selected_inflation_m=inflation,
                 min_formation_clearance_m=check.min_clearance_m,
                 worst_sysid=check.worst_sysid,
                 worst_point=check.worst_point,
+                alternatives=tuple(alternatives),
             )
         if inflation >= ceiling_inflation_m - 1e-9:
             break
@@ -305,37 +339,73 @@ class VisibilityGraphPlanner:
             side=side,
         )
 
+    def edge_plans(
+        self,
+        start: Vec2,
+        goal: Vec2,
+        obstacles: Sequence[OBB],
+        *,
+        include_blocked: bool = False,
+    ) -> list[PathPlan]:
+        if len(obstacles) != 1:
+            return []
+        inflated_obstacle = obstacles[0].inflated(self.inflation_m)
+        candidates = self._edge_plans(
+            start,
+            goal,
+            inflated_obstacle,
+            obstacles[0],
+            include_blocked=include_blocked,
+        )
+        return sorted(candidates, key=lambda plan: plan.length_m)
+
     @staticmethod
-    def _plan_along_edge(
+    def _edge_plans(
         start: Vec2,
         goal: Vec2,
         inflated_obstacle: OBB,
         original_obstacle: OBB,
-    ) -> PathPlan | None:
+        *,
+        include_blocked: bool = False,
+    ) -> list[PathPlan]:
         corners = inflated_obstacle.corners()
-        best_plan: PathPlan | None = None
+        plans: list[PathPlan] = []
         for index in range(len(corners)):
             first = corners[index]
             second = corners[(index + 1) % len(corners)]
             for entry, exit_corner in ((first, second), (second, first)):
                 points = (start, entry, exit_corner, goal)
-                if any(
+                blocked = any(
                     inflated_obstacle.segment_enters_interior(a, b)
                     for a, b in zip(points, points[1:])
-                ):
+                )
+                if blocked and not include_blocked:
                     continue
                 length = path_length(points)
                 local = original_obstacle.global_to_local(entry)
                 side = "left" if local.y < 0.0 else "right"
-                candidate = PathPlan(
-                    points=points,
-                    corners=(entry, exit_corner),
-                    length_m=length,
-                    side=side,
+                plans.append(
+                    PathPlan(
+                        points=points,
+                        corners=(entry, exit_corner),
+                        length_m=length,
+                        side=side,
+                    )
                 )
-                if best_plan is None or candidate.length_m < best_plan.length_m:
-                    best_plan = candidate
-        return best_plan
+        return plans
+
+    @classmethod
+    def _plan_along_edge(
+        cls,
+        start: Vec2,
+        goal: Vec2,
+        inflated_obstacle: OBB,
+        original_obstacle: OBB,
+    ) -> PathPlan | None:
+        plans = cls._edge_plans(start, goal, inflated_obstacle, original_obstacle)
+        if not plans:
+            return None
+        return min(plans, key=lambda plan: plan.length_m)
 
     @staticmethod
     def _side_for_first_corner(

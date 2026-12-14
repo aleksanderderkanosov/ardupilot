@@ -97,6 +97,7 @@ class DryRunSimulator:
         )
         self.selected_inflation_m = config.leader_inflation_m
         self.min_formation_corridor_clearance_m = math.inf
+        self.last_plan_alternatives: list[dict[str, object]] = []
         self.leader = _LeaderState(position=Vec2(0.0, 0.0))
         self.followers = {
             sysid: _FollowerState(
@@ -183,6 +184,7 @@ class DryRunSimulator:
         *,
         selected_inflation_m: float,
         min_formation_clearance_m: float | None = None,
+        alternatives: tuple[dict[str, object], ...] = (),
     ) -> None:
         self.logger.event(
             "plan",
@@ -194,9 +196,9 @@ class DryRunSimulator:
             points=[point.as_tuple() for point in plan.points],
             corners=[corner.as_tuple() for corner in plan.corners],
             length_m=plan.length_m,
-            side=plan.side,
             selected_inflation_m=selected_inflation_m,
             min_formation_clearance_m=min_formation_clearance_m,
+            alternatives=list(alternatives),
         )
 
     def _make_plan(self, tag: str, start: Vec2, excluded: list[Vec2]) -> None:
@@ -225,6 +227,8 @@ class DryRunSimulator:
             self.min_formation_corridor_clearance_m,
             formation_plan.min_formation_clearance_m,
         )
+        if formation_plan.alternatives and not self.last_plan_alternatives:
+            self.last_plan_alternatives = list(formation_plan.alternatives)
         self.plans.append(plan)
         self._log_plan(
             tag,
@@ -232,6 +236,7 @@ class DryRunSimulator:
             plan,
             selected_inflation_m=formation_plan.selected_inflation_m,
             min_formation_clearance_m=formation_plan.min_formation_clearance_m,
+            alternatives=formation_plan.alternatives,
         )
         if plan.corners:
             self.current_target = plan.corners[0]
@@ -484,7 +489,6 @@ class DryRunSimulator:
             "detection_distance_m": self.detection_distance_m,
             "detection_samples": self.detection_samples,
             "planned_paths": len(self.plans),
-            "planned_sides": [plan.side for plan in self.plans],
             "corners_reached": len(self.visited_corners),
             "corners": [corner.as_tuple() for corner in self.visited_corners],
             "leader_path_length_m": round(self.leader_path_length_m, 6),
@@ -502,6 +506,7 @@ class DryRunSimulator:
                 if math.isfinite(self.min_formation_corridor_clearance_m)
                 else None
             ),
+            "plan_alternatives": self.last_plan_alternatives,
             "min_clearance_by_sysid": {
                 str(sysid): round(clearance, 6)
                 for sysid, clearance in self.min_clearance_by_sysid.items()
@@ -550,6 +555,16 @@ def main() -> int:
             **summary
         )
     )
+    alternatives = summary.get("plan_alternatives") or []
+    for alternative in alternatives:
+        print(
+            "plan option length={length_m:.2f}m "
+            "formation_ok={feasible_for_formation} min_clearance={min_clearance} "
+            "selected={selected}".format(
+                min_clearance=alternative.get("min_formation_clearance_m"),
+                **alternative,
+            )
+        )
     if not args.no_plot:
         from .visualize import plot_run
 

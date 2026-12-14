@@ -123,20 +123,51 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         map_axis.plot(east[-1], north[-1], "s", color=color, markersize=4)
 
     plan_events = [event for event in events if event.get("event") == "plan"]
-    for index, event in enumerate(plan_events):
-        points = event.get("points", [])
-        if not points:
-            continue
-        mapped = [to_map_xy(point) for point in points]
-        map_axis.plot(
-            [point[0] for point in mapped],
-            [point[1] for point in mapped],
-            color="dimgray",
-            linewidth=1.0,
-            linestyle=":",
-            alpha=0.8,
-            label="planned path" if index == 0 else None,
-        )
+    display_event = None
+    for event in plan_events:
+        if event.get("tag") == "detected":
+            display_event = event
+            break
+    if display_event is None and plan_events:
+        display_event = plan_events[0]
+    if display_event is not None:
+        alternatives = display_event.get("alternatives") or []
+        if alternatives:
+            for alternative in alternatives:
+                points = alternative.get("points", [])
+                if not points:
+                    continue
+                mapped = [to_map_xy(point) for point in points]
+                selected = bool(alternative.get("selected"))
+                length_m = float(alternative.get("length_m", 0.0))
+                feasible = alternative.get("feasible_for_formation")
+                label = f"{'chosen' if selected else 'alt'} {length_m:.1f}m"
+                if alternative.get("blocked_by_obstacle"):
+                    label += " (blocked)"
+                elif feasible is False:
+                    label += " (no formation)"
+                map_axis.plot(
+                    [point[0] for point in mapped],
+                    [point[1] for point in mapped],
+                    color="tab:blue" if selected else "tab:gray",
+                    linewidth=2.0 if selected else 1.2,
+                    linestyle="--" if selected else ":",
+                    alpha=0.95 if selected else 0.7,
+                    label=label,
+                )
+        else:
+            points = display_event.get("points", [])
+            if points:
+                mapped = [to_map_xy(point) for point in points]
+                map_axis.plot(
+                    [point[0] for point in mapped],
+                    [point[1] for point in mapped],
+                    color="dimgray",
+                    linewidth=1.0,
+                    linestyle=":",
+                    alpha=0.8,
+                    label="planned path",
+                )
 
     detection_events = [event for event in events if event.get("event") == "detected"]
     for index, event in enumerate(detection_events):

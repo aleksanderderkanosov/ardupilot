@@ -215,8 +215,10 @@ class LiveViewer:
         self._clearance_lines: dict[int, Any] = {}
         self._formation_lines: dict[int, Any] = {}
         self._plan_lines: list[Any] = []
+        self._alt_lines: list[Any] = []
         self._plans_drawn = 0
         self._corners_drawn = 0
+        self._plan_frozen = False
         self._needs_update = True
         self._colors: dict[int, str] = {}
         self._setup_figure()
@@ -462,6 +464,8 @@ class LiveViewer:
         while self._plans_drawn < len(self.model.plans):
             plan = self.model.plans[self._plans_drawn]
             self._plans_drawn += 1
+            if self._plan_frozen:
+                continue
             selected = _numeric(plan.get("selected_inflation_m"))
             if selected is not None and selected > self._selected_inflation_m:
                 self._selected_inflation_m = selected
@@ -472,6 +476,37 @@ class LiveViewer:
                     self.config.mission.r_abort_m,
                 )
                 self._clearance_ylim = (0.0, focus_max * 1.15)
+            if plan.get("tag") != "detected":
+                continue
+            alternatives = plan.get("alternatives") or []
+            if alternatives and plan.get("corners"):
+                for line in self._alt_lines:
+                    line.remove()
+                self._alt_lines = []
+                for alternative in alternatives:
+                    points = alternative.get("points", [])
+                    if not isinstance(points, (list, tuple)) or len(points) < 2:
+                        continue
+                    mapped = [to_map_xy(point) for point in points]
+                    is_selected = bool(alternative.get("selected"))
+                    length_m = _numeric(alternative.get("length_m")) or 0.0
+                    feasible = alternative.get("feasible_for_formation")
+                    label = f"{'chosen' if is_selected else 'alt'} {length_m:.1f}m"
+                    if feasible is False:
+                        label += " (no formation)"
+                    line = self.map_axis.plot(
+                        [point[0] for point in mapped],
+                        [point[1] for point in mapped],
+                        color="tab:blue" if is_selected else "tab:gray",
+                        linewidth=2.0 if is_selected else 1.2,
+                        linestyle="--" if is_selected else ":",
+                        alpha=0.95 if is_selected else 0.7,
+                        label=label,
+                    )[0]
+                    self._alt_lines.append(line)
+                self.map_axis.legend(loc="best", fontsize=8)
+                self._plan_frozen = True
+                continue
             points = plan.get("points")
             if not isinstance(points, (list, tuple)) or len(points) < 2:
                 continue
@@ -485,6 +520,7 @@ class LiveViewer:
                 alpha=0.7,
             )[0]
             self._plan_lines.append(line)
+            self._plan_frozen = True
         for line in self._plan_lines[:-1]:
             line.set_linestyle(":")
             line.set_alpha(0.7)
