@@ -9,6 +9,7 @@ import math
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
+from .formation import Formation
 from .geometry import OBB, Vec2, path_length
 
 
@@ -29,10 +30,154 @@ class PathPlan:
 
 
 @dataclass(frozen=True)
+class FormationPathCheck:
+    ok: bool
+    min_clearance_m: float
+    worst_sysid: int | None
+    worst_point: Vec2 | None
+
+
+@dataclass(frozen=True)
+class FormationPlan:
+    plan: PathPlan
+    selected_inflation_m: float
+    min_formation_clearance_m: float
+    worst_sysid: int | None
+    worst_point: Vec2 | None
+
+
+@dataclass(frozen=True)
 class _CornerNode:
     point: Vec2
     obstacle_index: int
     corner_index: int
+
+
+def _sample_polyline(points: Sequence[Vec2], step_m: float) -> list[Vec2]:
+    if not points:
+        return []
+    if len(points) == 1:
+        return [points[0]]
+    if step_m <= 0.0:
+        raise ValueError("step_m must be positive")
+    samples: list[Vec2] = [points[0]]
+    for start, end in zip(points, points[1:]):
+        segment = end - start
+        length = segment.length()
+        if length <= 1e-9:
+            if not samples[-1].almost_equal(end):
+                samples.append(end)
+            continue
+        distance = step_m
+        while distance < length - 1e-9:
+            samples.append(start + segment * (distance / length))
+            distance += step_m
+        if not samples[-1].almost_equal(end):
+            samples.append(end)
+    return samples
+
+
+def check_formation_path(
+    points: Sequence[Vec2],
+    obstacles: Sequence[OBB],
+    formation: Formation,
+    r_safe_m: float,
+    sample_step_m: float = 1.0,
+) -> FormationPathCheck:
+    offset_frame = getattr(formation, "offset_frame", None)
+    frame_value = getattr(offset_frame, "value", offset_frame)
+    if frame_value not in (None, "ned"):
+        raise ValueError("formation corridor check currently supports NED only")
+    samples = _sample_polyline(points, sample_step_m)
+    min_clearance = math.inf
+    worst_sysid: int | None = None
+    worst_point: Vec2 | None = None
+    for point in samples:
+        positions = [(formation.leader_sysid, point)]
+        for follower in formation.followers:
+            positions.append((follower.sysid, point + follower.offset))
+        for sysid, position in positions:
+            clearance = min(
+                (obstacle.distance_to_point(position) for obstacle in obstacles),
+                default=math.inf,
+            )
+            if clearance < min_clearance:
+                min_clearance = clearance
+                worst_sysid = sysid
+                worst_point = position
+    ok = min_clearance >= r_safe_m - 1e-9
+    return FormationPathCheck(
+        ok=ok,
+        min_clearance_m=min_clearance,
+        worst_sysid=worst_sysid,
+        worst_point=worst_point,
+    )
+
+
+def plan_with_formation(
+    start: Vec2,
+    goal: Vec2,
+    obstacles: Sequence[OBB],
+    formation: Formation,
+    *,
+    r_safe_m: float,
+    leader_inflation_m: float,
+    ceiling_inflation_m: float,
+    sample_step_m: float = 1.0,
+    inflation_step_m: float = 1.0,
+    excluded_corners: Sequence[Vec2] = (),
+    prefer_two_corners: bool = True,
+) -> FormationPlan:
+    if inflation_step_m <= 0.0:
+        raise ValueError("inflation_step_m must be positive")
+    if ceiling_inflation_m < leader_inflation_m:
+        ceiling_inflation_m = leader_inflation_m
+
+    inflation = leader_inflation_m
+    last_check: FormationPathCheck | None = None
+    last_planning_error: PlanningError | None = None
+    while True:
+        planner = VisibilityGraphPlanner(inflation, prefer_two_corners=prefer_two_corners)
+        try:
+            plan = planner.plan(start, goal, obstacles, excluded_corners=excluded_corners)
+        except PlanningError as exc:
+            last_planning_error = exc
+            if inflation >= ceiling_inflation_m - 1e-9:
+                break
+            inflation = min(ceiling_inflation_m, inflation + inflation_step_m)
+            continue
+        check = check_formation_path(
+            plan.points,
+            obstacles,
+            formation,
+            r_safe_m,
+            sample_step_m=sample_step_m,
+        )
+        last_check = check
+        if check.ok:
+            return FormationPlan(
+                plan=plan,
+                selected_inflation_m=inflation,
+                min_formation_clearance_m=check.min_clearance_m,
+                worst_sysid=check.worst_sysid,
+                worst_point=check.worst_point,
+            )
+        if inflation >= ceiling_inflation_m - 1e-9:
+            break
+        inflation = min(ceiling_inflation_m, inflation + inflation_step_m)
+
+    if last_check is not None:
+        raise PlanningError(
+            "formation corridor is not safe: "
+            f"min_clearance={last_check.min_clearance_m:.2f} m "
+            f"(r_safe={r_safe_m:.2f} m, sysid={last_check.worst_sysid}, "
+            f"inflation={inflation:.2f} m)"
+        )
+    if last_planning_error is not None:
+        raise PlanningError(
+            f"no plannable leader path within inflation ceiling: {last_planning_error}"
+        ) from last_planning_error
+    raise PlanningError("formation planning failed")
 
 
 class VisibilityGraphPlanner:

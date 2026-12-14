@@ -15,7 +15,6 @@ def make_formation() -> Formation:
             FollowerOffset(3, Vec2(-15.0, 15.0)),
         ),
         r_safe_m=5.0,
-        e_track_m=3.0,
     )
 
 
@@ -26,7 +25,7 @@ def test_formation_targets_and_envelope():
     assert targets[2] == Vec2(85.0, 35.0)
     assert targets[3] == Vec2(85.0, 65.0)
     assert formation.max_offset_distance_m == pytest.approx(math.sqrt(450.0))
-    assert formation.envelope_margin_m == pytest.approx(math.sqrt(450.0) + 8.0)
+    assert formation.envelope_margin_m == pytest.approx(math.sqrt(450.0) + 5.0)
 
 
 def test_formation_error():
@@ -47,5 +46,4 @@ def test_formation_rejects_duplicate_sysids():
             leader_sysid=1,
             followers=(FollowerOffset(1, Vec2(0.0, 0.0)),),
             r_safe_m=5.0,
-            e_track_m=3.0,
         )

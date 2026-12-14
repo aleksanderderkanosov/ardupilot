@@ -106,12 +106,11 @@ class VehicleConfig:
     def all_sysids(self) -> tuple[int, ...]:
         return (self.leader_sysid,) + self.follower_sysids
 
-    def formation(self, r_safe_m: float, e_track_m: float) -> Formation:
+    def formation(self, r_safe_m: float) -> Formation:
         return Formation(
             leader_sysid=self.leader_sysid,
             followers=self.followers,
             r_safe_m=r_safe_m,
-            e_track_m=e_track_m,
         )
 
 
@@ -123,9 +122,6 @@ class MissionConfig:
     detect_distance_m: float
     detect_vertical_margin_m: float
     r_safe_m: float
-    e_track_m: float
-    path_margin_m: float
-    use_envelope: bool
     cruise_speed_mps: float
     wp_accel_mps2: float
     wp_radius_m: float
@@ -138,7 +134,6 @@ class MissionConfig:
     mission_timeout_s: float
     takeoff_timeout_s: float
     wait_for_formation: bool
-    r_warn_m: float
     r_abort_m: float
 
 
@@ -228,7 +223,7 @@ class SwarmConfig:
 
     @property
     def formation(self) -> Formation:
-        return self.vehicles.formation(self.mission.r_safe_m, self.mission.e_track_m)
+        return self.vehicles.formation(self.mission.r_safe_m)
 
     @property
     def goal_local(self) -> Vec2:
@@ -243,10 +238,16 @@ class SwarmConfig:
         return self.formation.envelope_margin_m
 
     @property
+    def leader_inflation_m(self) -> float:
+        return self.mission.r_safe_m
+
+    @property
+    def formation_inflation_ceiling_m(self) -> float:
+        return self.envelope_margin_m
+
+    @property
     def planner_inflation_m(self) -> float:
-        if self.mission.use_envelope:
-            return self.envelope_margin_m + self.mission.path_margin_m
-        return self.mission.r_safe_m + self.mission.e_track_m + self.mission.path_margin_m
+        return self.leader_inflation_m
 
 
 def _parse_vehicles(raw: dict[str, Any]) -> VehicleConfig:
@@ -350,12 +351,6 @@ def _parse_mission(
             "mission.detect_vertical_margin_m",
         ),
         r_safe_m=_as_non_negative(raw.get("r_safe_m", 5.0), "mission.r_safe_m"),
-        e_track_m=_as_non_negative(raw.get("e_track_m", 3.0), "mission.e_track_m"),
-        path_margin_m=_as_non_negative(
-            raw.get("path_margin_m", 0.1),
-            "mission.path_margin_m",
-        ),
-        use_envelope=_as_bool(raw.get("use_envelope", True), "mission.use_envelope"),
         cruise_speed_mps=_as_positive(
             raw.get("cruise_speed_mps", 5.0),
             "mission.cruise_speed_mps",
@@ -398,11 +393,10 @@ def _parse_mission(
             raw.get("wait_for_formation", True),
             "mission.wait_for_formation",
         ),
-        r_warn_m=_as_non_negative(raw.get("r_warn_m", 3.0), "mission.r_warn_m"),
         r_abort_m=_as_non_negative(raw.get("r_abort_m", 1.0), "mission.r_abort_m"),
     )
-    if mission.r_abort_m > mission.r_warn_m:
-        raise ConfigError("mission.r_abort_m must not exceed mission.r_warn_m")
+    if mission.r_abort_m > mission.r_safe_m:
+        raise ConfigError("mission.r_abort_m must not exceed mission.r_safe_m")
     return mission
 
 

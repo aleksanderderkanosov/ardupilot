@@ -21,11 +21,17 @@
     "followers": [
       {
         "sysid": 2,
-        "offset_ned": [10.0, -15.0]
+        "offset_ned": [
+          10.0,
+          -15.0
+        ]
       },
       {
         "sysid": 3,
-        "offset_ned": [-10.0, -15.0]
+        "offset_ned": [
+          -10.0,
+          -15.0
+        ]
       }
     ]
   },
@@ -41,9 +47,6 @@
     "detect_distance_m": 100.0,
     "detect_vertical_margin_m": 1.0,
     "r_safe_m": 5.0,
-    "e_track_m": 3.0,
-    "path_margin_m": 0.1,
-    "use_envelope": true,
     "cruise_speed_mps": 10.0,
     "wp_accel_mps2": 2.5,
     "wp_radius_m": 1.5,
@@ -56,7 +59,6 @@
     "mission_timeout_s": 300.0,
     "takeoff_timeout_s": 60.0,
     "wait_for_formation": true,
-    "r_warn_m": 3.0,
     "r_abort_m": 1.0
   },
   "controller": {

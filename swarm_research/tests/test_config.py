@@ -24,8 +24,10 @@ def test_load_scenario_config():
     assert config.obstacle_local.yaw_deg == pytest.approx(30.0)
     assert config.formation.offset_for(2) == Vec2(-15.0, -15.0)
     assert config.formation.offset_for(3) == Vec2(-15.0, 15.0)
-    assert config.envelope_margin_m == pytest.approx(math.sqrt(450.0) + 8.0)
-    assert config.planner_inflation_m == pytest.approx(math.sqrt(450.0) + 8.1)
+    assert config.envelope_margin_m == pytest.approx(math.sqrt(450.0) + 5.0)
+    assert config.leader_inflation_m == pytest.approx(5.0)
+    assert config.formation_inflation_ceiling_m == pytest.approx(math.sqrt(450.0) + 5.0)
+    assert config.planner_inflation_m == pytest.approx(5.0)
 
 
 def test_home_with_obstacle_derives_offsets_from_site():
@@ -40,7 +42,7 @@ def test_home_with_obstacle_derives_offsets_from_site():
     assert config.goal_local.y == pytest.approx(702.0424776528452, abs=1e-6)
     assert config.obstacle_local.center.x == pytest.approx(-89.60473351245997, abs=1e-6)
     assert config.obstacle_local.center.y == pytest.approx(417.5717339197729, abs=1e-6)
-    assert config.obstacle_local.yaw_deg == pytest.approx(30.0)
+    assert config.obstacle_local.yaw_deg == pytest.approx(-3.0)
     assert config.mission.detect_distance_m == 100.0
     assert config.mission.mission_timeout_s == 300.0
 
@@ -91,7 +93,6 @@ def test_config_allows_direct_construction_with_defaults():
     assert config.leader_sysid == 1
     assert config.follower_sysids == (2, 3)
     assert config.mission.takeoff_altitude_m == 20.0
-    assert config.mission.use_envelope
 
 
 def test_config_rejects_invalid_obstacle_and_sysids():

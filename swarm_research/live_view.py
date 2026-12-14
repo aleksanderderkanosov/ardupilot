@@ -349,30 +349,23 @@ class LiveViewer:
             label="r_safe",
         )
         self.clearance_axis.axhline(
-            self.config.mission.r_warn_m,
-            color="tab:orange",
-            linestyle="--",
-            linewidth=1.0,
-            label="r_warn",
-        )
-        self.clearance_axis.axhline(
             self.config.mission.r_abort_m,
             color="tab:red",
             linestyle="--",
             linewidth=1.0,
             label="r_abort",
         )
-        self.clearance_axis.axhline(
-            self.config.planner_inflation_m,
+        self._selected_inflation_m = self.config.planner_inflation_m
+        self._inflation_line = self.clearance_axis.axhline(
+            self._selected_inflation_m,
             color="tab:purple",
             linestyle="--",
             linewidth=1.0,
             label="inflated",
         )
         focus_max = max(
-            self.config.planner_inflation_m,
+            self._selected_inflation_m,
             self.config.mission.r_safe_m,
-            self.config.mission.r_warn_m,
             self.config.mission.r_abort_m,
         )
         self._clearance_ylim = (0.0, focus_max * 1.15)
@@ -469,6 +462,16 @@ class LiveViewer:
         while self._plans_drawn < len(self.model.plans):
             plan = self.model.plans[self._plans_drawn]
             self._plans_drawn += 1
+            selected = _numeric(plan.get("selected_inflation_m"))
+            if selected is not None and selected > self._selected_inflation_m:
+                self._selected_inflation_m = selected
+                self._inflation_line.set_ydata([selected, selected])
+                focus_max = max(
+                    selected,
+                    self.config.mission.r_safe_m,
+                    self.config.mission.r_abort_m,
+                )
+                self._clearance_ylim = (0.0, focus_max * 1.15)
             points = plan.get("points")
             if not isinstance(points, (list, tuple)) or len(points) < 2:
                 continue

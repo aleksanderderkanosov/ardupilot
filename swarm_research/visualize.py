@@ -36,8 +36,17 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
     output.parent.mkdir(parents=True, exist_ok=True)
     samples = _load_jsonl(run_path / "samples.jsonl")
     events = _load_jsonl(run_path / "events.jsonl")
+    summary_path = run_path / "summary.json"
+    summary: dict[str, Any] = {}
+    if summary_path.exists():
+        with summary_path.open("r", encoding="utf-8") as handle:
+            summary = json.load(handle)
     if not samples:
         raise RuntimeError(f"no samples in {run_path}")
+
+    selected_inflation_m = float(
+        summary.get("selected_inflation_m", config.planner_inflation_m)
+    )
 
     figure, axes = plt.subplots(2, 2, figsize=(14, 10))
     map_axis, clearance_axis, formation_axis, speed_axis = axes.flatten()
@@ -51,13 +60,13 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         label="obstacle",
     )
     inflated_polygon = Polygon(
-        obstacle_polygon(config.obstacle_local.inflated(config.planner_inflation_m)),
+        obstacle_polygon(config.obstacle_local.inflated(selected_inflation_m)),
         closed=True,
         facecolor="none",
         edgecolor="tab:red",
         linestyle="--",
         linewidth=1.2,
-        label=f"inflated +{config.planner_inflation_m:.1f} m",
+        label=f"inflated +{selected_inflation_m:.1f} m",
     )
     map_axis.add_patch(raw_polygon)
     map_axis.add_patch(inflated_polygon)
@@ -192,13 +201,6 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         label="r_safe",
     )
     clearance_axis.axhline(
-        config.mission.r_warn_m,
-        color="tab:orange",
-        linestyle="--",
-        linewidth=1.0,
-        label="r_warn",
-    )
-    clearance_axis.axhline(
         config.mission.r_abort_m,
         color="tab:red",
         linestyle="--",
@@ -206,16 +208,15 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
         label="r_abort",
     )
     clearance_axis.axhline(
-        config.planner_inflation_m,
+        selected_inflation_m,
         color="tab:purple",
         linestyle="--",
         linewidth=1.0,
         label="inflated",
     )
     focus_max = max(
-        config.planner_inflation_m,
+        selected_inflation_m,
         config.mission.r_safe_m,
-        config.mission.r_warn_m,
         config.mission.r_abort_m,
     )
     clearance_axis.set_ylim(0.0, focus_max * 1.15)

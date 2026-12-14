@@ -21,14 +21,13 @@ class Formation:
     leader_sysid: int
     followers: tuple[FollowerOffset, ...]
     r_safe_m: float
-    e_track_m: float
 
     def __post_init__(self) -> None:
         sysids = [self.leader_sysid] + [follower.sysid for follower in self.followers]
         if len(sysids) != len(set(sysids)):
             raise ValueError("Formation sysids must be unique")
-        if self.r_safe_m < 0.0 or self.e_track_m < 0.0:
-            raise ValueError("Formation safety margins must be non-negative")
+        if self.r_safe_m < 0.0:
+            raise ValueError("Formation safety margin must be non-negative")
 
     @property
     def follower_sysids(self) -> tuple[int, ...]:
@@ -44,7 +43,7 @@ class Formation:
 
     @property
     def envelope_margin_m(self) -> float:
-        return self.max_offset_distance_m + self.r_safe_m + self.e_track_m
+        return self.max_offset_distance_m + self.r_safe_m
 
     def offset_for(self, sysid: int) -> Vec2:
         for follower in self.followers:

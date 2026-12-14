@@ -16,7 +16,11 @@ from .formation import Formation
 from .geometry import OBB, Vec2
 from .logging_utils import RunLogger
 from .mission import MissionState
-from .planner import PathPlan, PlanningError, VisibilityGraphPlanner
+from .planner import (
+    PathPlan,
+    PlanningError,
+    plan_with_formation,
+)
 
 
 @dataclass
@@ -91,7 +95,8 @@ class DryRunSimulator:
             detect_distance_m=config.mission.detect_distance_m,
             vertical_margin_m=config.mission.detect_vertical_margin_m,
         )
-        self.planner = VisibilityGraphPlanner(config.planner_inflation_m)
+        self.selected_inflation_m = config.leader_inflation_m
+        self.min_formation_corridor_clearance_m = math.inf
         self.leader = _LeaderState(position=Vec2(0.0, 0.0))
         self.followers = {
             sysid: _FollowerState(
@@ -114,8 +119,6 @@ class DryRunSimulator:
         self.min_clearance_by_sysid: dict[int, float] = {
             sysid: math.inf for sysid in config.all_sysids
         }
-        self.warned_sysids: set[int] = set()
-        self.warnings: list[dict[str, Any]] = []
         self.abort_reason: str | None = None
         self.last_log_t = -math.inf
         self.detection_samples: list[dict[str, Any]] = []
@@ -172,7 +175,15 @@ class DryRunSimulator:
         self.logger.event("abort", self.t, self.state.value, reason=reason)
         self._set_state(MissionState.ABORT)
 
-    def _log_plan(self, tag: str, start: Vec2, plan: PathPlan) -> None:
+    def _log_plan(
+        self,
+        tag: str,
+        start: Vec2,
+        plan: PathPlan,
+        *,
+        selected_inflation_m: float,
+        min_formation_clearance_m: float | None = None,
+    ) -> None:
         self.logger.event(
             "plan",
             self.t,
@@ -184,21 +195,44 @@ class DryRunSimulator:
             corners=[corner.as_tuple() for corner in plan.corners],
             length_m=plan.length_m,
             side=plan.side,
+            selected_inflation_m=selected_inflation_m,
+            min_formation_clearance_m=min_formation_clearance_m,
         )
 
     def _make_plan(self, tag: str, start: Vec2, excluded: list[Vec2]) -> None:
         try:
-            plan = self.planner.plan(
+            formation_plan = plan_with_formation(
                 start,
                 self.config.goal_local,
                 self.world.known_obstacles,
+                self.formation,
+                r_safe_m=self.config.mission.r_safe_m,
+                leader_inflation_m=self.config.leader_inflation_m,
+                ceiling_inflation_m=self.config.formation_inflation_ceiling_m,
+                sample_step_m=1.0,
+                inflation_step_m=1.0,
                 excluded_corners=excluded,
             )
         except PlanningError as exc:
             self._abort(f"planning failed: {exc}")
             return
+        plan = formation_plan.plan
+        self.selected_inflation_m = max(
+            self.selected_inflation_m,
+            formation_plan.selected_inflation_m,
+        )
+        self.min_formation_corridor_clearance_m = min(
+            self.min_formation_corridor_clearance_m,
+            formation_plan.min_formation_clearance_m,
+        )
         self.plans.append(plan)
-        self._log_plan(tag, start, plan)
+        self._log_plan(
+            tag,
+            start,
+            plan,
+            selected_inflation_m=formation_plan.selected_inflation_m,
+            min_formation_clearance_m=formation_plan.min_formation_clearance_m,
+        )
         if plan.corners:
             self.current_target = plan.corners[0]
             self._set_state(MissionState.MOVE_TO_CORNER)
@@ -266,21 +300,6 @@ class DryRunSimulator:
             if clearance < self.config.mission.r_abort_m:
                 self._abort(f"sysid {sysid} clearance {clearance:.2f} m below abort limit")
                 return
-            if clearance < self.config.mission.r_warn_m and sysid not in self.warned_sysids:
-                self.warned_sysids.add(sysid)
-                warning = {
-                    "t_s": self.t,
-                    "sysid": sysid,
-                    "clearance_m": clearance,
-                }
-                self.warnings.append(warning)
-                self.logger.event(
-                    "clearance_warning",
-                    self.t,
-                    self.state.value,
-                    sysid=sysid,
-                    clearance_m=clearance,
-                )
 
     def _move_leader(self, dt_s: float) -> None:
         if self.state == MissionState.WAIT_FORMATION or self.state == MissionState.SETTLE_AT_CORNER:
@@ -434,6 +453,8 @@ class DryRunSimulator:
             obstacle_center=self.obstacle.center.as_tuple(),
             formation_radius_m=self.formation.max_offset_distance_m,
             envelope_margin_m=self.config.envelope_margin_m,
+            leader_inflation_m=self.config.leader_inflation_m,
+            formation_inflation_ceiling_m=self.config.formation_inflation_ceiling_m,
             planner_inflation_m=self.config.planner_inflation_m,
         )
         self._log_sample()
@@ -471,11 +492,20 @@ class DryRunSimulator:
             "min_clearance_m": round(self.min_clearance_m, 6)
             if math.isfinite(self.min_clearance_m)
             else None,
+            "selected_inflation_m": round(self.selected_inflation_m, 6),
+            "leader_inflation_m": round(self.config.leader_inflation_m, 6),
+            "formation_inflation_ceiling_m": round(
+                self.config.formation_inflation_ceiling_m, 6
+            ),
+            "min_formation_corridor_clearance_m": (
+                round(self.min_formation_corridor_clearance_m, 6)
+                if math.isfinite(self.min_formation_corridor_clearance_m)
+                else None
+            ),
             "min_clearance_by_sysid": {
                 str(sysid): round(clearance, 6)
                 for sysid, clearance in self.min_clearance_by_sysid.items()
             },
-            "warnings": self.warnings,
             "final_positions": {
                 str(sysid): [round(value, 6) for value in position]
                 for sysid, position in final_positions.items()
