@@ -291,7 +291,7 @@ class MavlinkLink:
         name: str,
         value: float,
         timeout_s: float = 5.0,
-    ) -> None:
+    ) -> float:
         if self.conn is None:
             raise RuntimeError("MAVLink is not connected")
         key = (sysid, name)
@@ -311,7 +311,7 @@ class MavlinkLink:
                 if self.param_wall.get(key, 0.0) >= send_wall:
                     received = self.param_values[key]
                     if abs(received - value) <= max(1e-4, abs(value) * 1e-5):
-                        return
+                        return float(received)
         raise TimeoutError(f"timeout setting {name} on sysid {sysid}")
 
     def set_mode(self, sysid: int, mode_name: str, timeout_s: float = 10.0) -> None:

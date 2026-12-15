@@ -45,6 +45,7 @@ def test_home_with_obstacle_derives_offsets_from_site():
     assert config.obstacle_local.yaw_deg == pytest.approx(-3.0)
     assert config.mission.detect_distance_m == 100.0
     assert config.mission.mission_timeout_s == 300.0
+    assert config.mission.angle_max_deg == pytest.approx(45.0)
 
 
 def test_config_rejects_site_combined_with_relative_offsets():
@@ -115,6 +116,29 @@ def test_config_rejects_invalid_obstacle_and_sysids():
                 "mission": {
                     "goal_offset_ned": [10.0, 0.0],
                     "obstacle": {"length_m": -2.0, "width_m": 2.0},
+                },
+            }
+        )
+
+
+def test_angle_max_deg_default_and_validation():
+    config = config_from_dict(
+        {
+            "mission": {
+                "goal_offset_ned": [10.0, 0.0],
+                "obstacle": {"length_m": 2.0, "width_m": 2.0},
+            },
+        }
+    )
+    assert config.mission.angle_max_deg == pytest.approx(45.0)
+
+    with pytest.raises(ConfigError, match="angle_max_deg"):
+        config_from_dict(
+            {
+                "mission": {
+                    "goal_offset_ned": [10.0, 0.0],
+                    "obstacle": {"length_m": 2.0, "width_m": 2.0},
+                    "angle_max_deg": 5.0,
                 },
             }
         )

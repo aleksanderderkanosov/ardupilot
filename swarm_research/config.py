@@ -124,6 +124,7 @@ class MissionConfig:
     r_safe_m: float
     cruise_speed_mps: float
     wp_accel_mps2: float
+    angle_max_deg: float
     wp_radius_m: float
     corner_reach_radius_m: float
     goal_radius_m: float
@@ -359,6 +360,10 @@ def _parse_mission(
             raw.get("wp_accel_mps2", 2.5),
             "mission.wp_accel_mps2",
         ),
+        angle_max_deg=_as_positive(
+            raw.get("angle_max_deg", 45.0),
+            "mission.angle_max_deg",
+        ),
         wp_radius_m=_as_positive(raw.get("wp_radius_m", 1.5), "mission.wp_radius_m"),
         corner_reach_radius_m=_as_positive(
             raw.get("corner_reach_radius_m", 4.0),
@@ -397,6 +402,8 @@ def _parse_mission(
     )
     if mission.r_abort_m > mission.r_safe_m:
         raise ConfigError("mission.r_abort_m must not exceed mission.r_safe_m")
+    if not 10.0 <= mission.angle_max_deg <= 80.0:
+        raise ConfigError("mission.angle_max_deg must be between 10 and 80 degrees")
     return mission
 
 

@@ -46,7 +46,7 @@ def build_sitl_command(config: SwarmConfig) -> list[str]:
         "90,10",
         "--mcast",
         "--no-mavproxy",
-        "--no-rebuild",
+        #"--no-rebuild",
         "--param",
         ",".join(QGC_STREAM_PARAMS),
     ]

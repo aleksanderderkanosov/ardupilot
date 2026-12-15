@@ -461,14 +461,22 @@ class SwarmController:
             "WP_SPD": self.config.mission.cruise_speed_mps,
             "WP_ACC": self.config.mission.wp_accel_mps2,
             "WP_RADIUS_M": self.config.mission.wp_radius_m,
+            "ATC_ANGLE_MAX": self.config.mission.angle_max_deg,
             "GUID_OPTIONS": 0.0,
             "OA_TYPE": 0.0,
             "FENCE_ENABLE": 0.0,
             "FS_GCS_ENABLE": 0.0,
         }
+        echoed: dict[int, dict[str, float]] = {}
         for sysid in self.config.all_sysids:
+            echoed[sysid] = {}
             for name, value in common.items():
-                self.link.set_param(sysid, name, value, self.config.controller.param_timeout_s)
+                echoed[sysid][name] = self.link.set_param(
+                    sysid,
+                    name,
+                    value,
+                    self.config.controller.param_timeout_s,
+                )
         for follower in self.formation.followers:
             params = {
                 "FOLL_ENABLE": 1.0,
@@ -488,6 +496,13 @@ class SwarmController:
                     value,
                     self.config.controller.param_timeout_s,
                 )
+        self.logger.event(
+            "params_configured_values",
+            self.t,
+            self.state.value,
+            requested=common,
+            echoed=echoed,
+        )
 
     def _startup(self) -> None:
         self.logger.event(

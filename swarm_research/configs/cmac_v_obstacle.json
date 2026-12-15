@@ -41,6 +41,7 @@
     "r_safe_m": 5.0,
     "cruise_speed_mps": 5.0,
     "wp_accel_mps2": 2.5,
+    "angle_max_deg": 45.0,
     "wp_radius_m": 1.5,
     "corner_reach_radius_m": 4.0,
     "goal_radius_m": 5.0,
