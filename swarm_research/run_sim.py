@@ -286,7 +286,13 @@ class DryRunSimulator:
                 }
             )
         if events and self.state == MissionState.CRUISE:
-            self._set_state(MissionState.PLAN)
+            self.logger.event(
+                "detection_hold",
+                self.t,
+                self.state.value,
+                position=self.leader.position.as_tuple(),
+            )
+            self._set_state(MissionState.HOLD_FOR_PLAN)
 
     def _update_clearance_and_metrics(self) -> None:
         formation_errors = self._formation_errors()
@@ -307,7 +313,11 @@ class DryRunSimulator:
                 return
 
     def _move_leader(self, dt_s: float) -> None:
-        if self.state == MissionState.WAIT_FORMATION or self.state == MissionState.SETTLE_AT_CORNER:
+        if (
+            self.state == MissionState.WAIT_FORMATION
+            or self.state == MissionState.SETTLE_AT_CORNER
+            or self.state == MissionState.HOLD_FOR_PLAN
+        ):
             self.leader.stop()
             return
         if self.state == MissionState.PLAN or self.state == MissionState.RECHECK:
@@ -408,6 +418,29 @@ class DryRunSimulator:
                 self._set_state(MissionState.RECHECK)
             elif elapsed > self.config.mission.settle_timeout_s:
                 self._abort("corner settle timeout")
+        elif self.state == MissionState.HOLD_FOR_PLAN:
+            elapsed = self.t - self.state_enter_t
+            formed = (
+                not self.config.mission.wait_for_formation
+                or (
+                    self.formation.is_formed(
+                        self.leader.position,
+                        self._positions(),
+                        self.config.mission.settle_radius_m,
+                    )
+                    and self._max_follower_speed() <= self.config.mission.settle_speed_mps
+                )
+            )
+            if elapsed >= self.config.controller.corner_settle_time_s and formed:
+                self.logger.event(
+                    "detection_hold_complete",
+                    self.t,
+                    self.state.value,
+                    position=self.leader.position.as_tuple(),
+                )
+                self._set_state(MissionState.PLAN)
+            elif elapsed > self.config.mission.settle_timeout_s:
+                self._abort("detection hold timeout")
 
     def _step(self, dt_s: float) -> None:
         if self.state == MissionState.PLAN:

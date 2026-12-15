@@ -37,6 +37,7 @@ def build_sitl_command(config: SwarmConfig) -> list[str]:
         str(sim_vehicle),
         "-v",
         "Copter",
+        "--console",
         "--count",
         str(len(config.all_sysids)),
         "--auto-sysid",

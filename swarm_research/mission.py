@@ -9,6 +9,7 @@ class MissionState(str, Enum):
     TAKEOFF = "takeoff"
     WAIT_FORMATION = "wait_formation"
     CRUISE = "cruise"
+    HOLD_FOR_PLAN = "hold_for_plan"
     PLAN = "plan"
     MOVE_TO_CORNER = "move_to_corner"
     SETTLE_AT_CORNER = "settle_at_corner"

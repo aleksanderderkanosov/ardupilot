@@ -241,7 +241,14 @@ class SwarmController:
                 obstacle_center=event.obstacle.center.as_tuple(),
             )
         if events and self.state == MissionState.CRUISE:
-            self._set_state(MissionState.PLAN)
+            self._send_hold()
+            self.logger.event(
+                "detection_hold",
+                self.t,
+                self.state.value,
+                position=leader_position.as_tuple(),
+            )
+            self._set_state(MissionState.HOLD_FOR_PLAN)
 
     def _update_clearance(self) -> None:
         formation_errors = self._formation_errors()
@@ -354,6 +361,25 @@ class SwarmController:
                 self._set_state(MissionState.RECHECK)
             elif elapsed > self.config.mission.settle_timeout_s:
                 self._abort("corner settle timeout")
+        elif self.state == MissionState.HOLD_FOR_PLAN:
+            elapsed = self.t - self.state_enter_t
+            leader = self.link.vehicles.get(self.config.leader_sysid)
+            leader_slow = leader is not None and leader.speed_xy_mps <= self.config.mission.settle_speed_mps
+            formed = (
+                not self.config.mission.wait_for_formation
+                or (self._connected_formation_ok() and leader_slow)
+            )
+            if elapsed >= self.config.controller.corner_settle_time_s and formed:
+                leader_position = self._leader_position()
+                self.logger.event(
+                    "detection_hold_complete",
+                    self.t,
+                    self.state.value,
+                    position=leader_position.as_tuple() if leader_position is not None else None,
+                )
+                self._set_state(MissionState.PLAN)
+            elif elapsed > self.config.mission.settle_timeout_s:
+                self._abort("detection hold timeout")
 
     def _control_state(self) -> None:
         leader_position = self._leader_position()
@@ -366,6 +392,8 @@ class SwarmController:
             if leader_position.distance_to(self.config.goal_local) <= self.config.mission.goal_radius_m:
                 self._send_hold()
                 self._set_state(MissionState.DONE)
+        elif self.state == MissionState.HOLD_FOR_PLAN:
+            self._send_hold()
         elif self.state == MissionState.PLAN:
             self._make_plan("detected", leader_position, [])
         elif self.state == MissionState.MOVE_TO_CORNER:
