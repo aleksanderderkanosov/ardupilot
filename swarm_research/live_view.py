@@ -131,6 +131,10 @@ class LiveRunModel:
             corner = event.get("corner")
             if isinstance(corner, (list, tuple)) and len(corner) >= 2:
                 self.corners.append((float(corner[0]), float(corner[1])))
+        elif name == "detection_hold_complete":
+            position = event.get("position")
+            if isinstance(position, (list, tuple)) and len(position) >= 2:
+                self.corners.append((float(position[0]), float(position[1])))
         elif name == "mission_end":
             summary = event.get("summary")
             if isinstance(summary, dict):
@@ -333,7 +337,7 @@ class LiveViewer:
             linestyle="None",
             color="black",
             markersize=6,
-            label="corner reached",
+            label="checkpoint",
         )[0]
         self.map_axis.set_title("NED track (north up)")
         self.map_axis.set_xlabel("east [m]")

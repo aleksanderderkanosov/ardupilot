@@ -199,19 +199,21 @@ def plot_run(config: SwarmConfig, run_dir: str | Path, output_path: str | Path) 
             label="detection" if index == 0 else None,
         )
 
-    corner_events = [event for event in events if event.get("event") == "corner_reached"]
-    for index, event in enumerate(corner_events):
-        corner = event.get("corner")
-        if not corner:
-            continue
-        corner_east, corner_north = to_map_xy(corner)
+    checkpoint_points = []
+    for event in events:
+        if event.get("event") == "corner_reached" and event.get("corner"):
+            checkpoint_points.append(event["corner"])
+        elif event.get("event") == "detection_hold_complete" and event.get("position"):
+            checkpoint_points.append(event["position"])
+    for index, point in enumerate(checkpoint_points):
+        point_east, point_north = to_map_xy(point)
         map_axis.plot(
-            corner_east,
-            corner_north,
+            point_east,
+            point_north,
             "D",
             color="black",
             markersize=6,
-            label="corner reached" if index == 0 else None,
+            label="checkpoint" if index == 0 else None,
         )
 
     map_axis.set_title("NED track (north up)")
