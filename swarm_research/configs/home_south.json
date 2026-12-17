@@ -1,0 +1,91 @@
+{
+  "name": "home_south",
+  "site": {
+    "start": {
+      "lat_deg": 51.61641429850802,
+      "lon_deg": 39.165123653486404,
+      "alt_msl_m": 0.0,
+      "heading_deg": 0.0
+    },
+    "goal": {
+      "lat_deg": 51.612821053808055,
+      "lon_deg": 39.16454495962034
+    },
+    "obstacle": {
+      "lat_deg": 51.61461767615803,
+      "lon_deg": 39.164834306553374
+    }
+  },
+  "vehicles": {
+    "leader_sysid": 1,
+    "followers": [
+      {
+        "sysid": 2,
+        "offset_ned": [
+          10.0,
+          -15.0
+        ]
+      },
+      {
+        "sysid": 3,
+        "offset_ned": [
+          -10.0,
+          -15.0
+        ]
+      }
+    ]
+  },
+  "mission": {
+    "takeoff_altitude_m": 10.0,
+    "obstacle": {
+      "length_m": 140.0,
+      "width_m": 120.0,
+      "yaw_deg": -20.0,
+      "bottom_m": 0.0,
+      "top_m": 30.0
+    },
+    "detect_distance_m": 100.0,
+    "detect_vertical_margin_m": 1.0,
+    "r_safe_m": 5.0,
+    "cruise_speed_mps": 15.0,
+    "wp_accel_mps2": 2.5,
+    "angle_max_deg": 45.0,
+    "wp_radius_m": 1.5,
+    "corner_reach_radius_m": 4.0,
+    "goal_radius_m": 5.0,
+    "settle_radius_m": 5.0,
+    "settle_speed_mps": 1.0,
+    "settle_timeout_s": 20.0,
+    "formation_timeout_s": 60.0,
+    "mission_timeout_s": 300.0,
+    "takeoff_timeout_s": 60.0,
+    "wait_for_formation": true,
+    "r_abort_m": 1.0
+  },
+  "controller": {
+    "control_rate_hz": 10.0,
+    "telemetry_rate_hz": 10.0,
+    "log_rate_hz": 10.0,
+    "heartbeat_hz": 1.0,
+    "corner_settle_time_s": 1.0,
+    "mode_timeout_s": 10.0,
+    "arm_timeout_s": 30.0,
+    "param_timeout_s": 5.0,
+    "telemetry_timeout_s": 2.0
+  },
+  "mavlink": {
+    "connection": "mcast:",
+    "mcast_group": "239.255.145.50",
+    "mcast_port": 14550,
+    "source_system": 250,
+    "source_component": 191,
+    "target_component": 1,
+    "message_interval_us": 100000
+  },
+  "simulation": {
+    "dt_s": 0.05,
+    "follower_tau_s": 0.7,
+    "follower_max_speed_mps": 8.0,
+    "leader_accel_mps2": 2.5
+  }
+}
