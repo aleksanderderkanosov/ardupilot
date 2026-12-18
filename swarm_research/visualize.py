@@ -12,6 +12,35 @@ from .config import SwarmConfig
 from .map_view import obstacle_polygon, to_map_xy
 
 
+_UI_STATE_PATH = Path.home() / ".cache" / "ardupilot_swarm_research" / "ui_state.json"
+
+
+def _load_ui_figsize() -> tuple[float, float] | None:
+    try:
+        data = json.loads(_UI_STATE_PATH.read_text())
+        size = data.get("figsize")
+        if not isinstance(size, (list, tuple)) or len(size) != 2:
+            return None
+        width = float(size[0])
+        height = float(size[1])
+    except Exception:
+        return None
+    if width <= 0.0 or height <= 0.0:
+        return None
+    return (width, height)
+
+
+def save_ui_figsize(figure: Any) -> None:
+    try:
+        width, height = figure.get_size_inches()
+        _UI_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _UI_STATE_PATH.write_text(
+            json.dumps({"figsize": [float(width), float(height)]})
+        )
+    except Exception:
+        return
+
+
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     if not path.exists():

@@ -14,6 +14,7 @@ from typing import Any
 
 from .config import SwarmConfig, load_config
 from .map_view import map_bounds, obstacle_polygon, to_map_xy
+from .visualize import _load_ui_figsize, save_ui_figsize
 
 
 class JsonlTail:
@@ -232,7 +233,8 @@ class LiveViewer:
     def _setup_figure(self) -> None:
         from matplotlib.patches import Polygon
 
-        self.figure = self.plt.figure(figsize=(16, 9))
+        figsize = _load_ui_figsize() or (16, 9)
+        self.figure = self.plt.figure(figsize=figsize)
         grid = self.figure.add_gridspec(3, 2, width_ratios=[2.2, 1.0])
         self.map_axis = self.figure.add_subplot(grid[:, 0])
         self.clearance_axis = self.figure.add_subplot(grid[0, 1])
@@ -601,6 +603,10 @@ class LiveViewer:
     def run(self) -> None:
         from matplotlib.animation import FuncAnimation
 
+        self.figure.canvas.mpl_connect(
+            "close_event",
+            lambda _event: save_ui_figsize(self.figure),
+        )
         self._animation = FuncAnimation(
             self.figure,
             self._tick,
@@ -608,6 +614,7 @@ class LiveViewer:
             cache_frame_data=False,
         )
         self.plt.show()
+        save_ui_figsize(self.figure)
 
 
 def _resolve_run_dir(args: argparse.Namespace) -> Path:
